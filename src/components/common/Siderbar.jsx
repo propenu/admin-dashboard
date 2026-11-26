@@ -74,6 +74,7 @@ import { useAdminWorkspace } from "../../features/adminWorkspace/AdminWorkspaceC
 import {
   buildWorkspaceMenu,
   getServiceWorkspaceMenu,
+  getWorkspaceById,
 } from "../../features/adminWorkspace/adminWorkspaceConfig";
 import {
   filterMainDeskMenu,
@@ -484,7 +485,9 @@ export default function Sidebar({
 
   const handleChildClick = (child) => {
     if (child.workspaceId) {
-      if (child.children && workspaceId === child.workspaceId) {
+      const homePath = String(getWorkspaceById(child.workspaceId).homePath || "").split("?")[0];
+      const onHome = workspaceId === child.workspaceId && location.pathname === homePath;
+      if (child.children && onHome) {
         toggleMenu(child.key);
         return;
       }

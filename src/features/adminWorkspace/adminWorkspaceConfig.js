@@ -1,4 +1,20 @@
-import { Landmark, Hammer, Paintbrush, HeartHandshake, UsersRound, FileText } from "lucide-react";
+import { HeartHandshake, UsersRound, FileText, Building2 } from "lucide-react";
+
+export const SERVICE_PROVIDER_WORKSPACES = {
+  home_loan: { name: "Home Loan", path: "/home-loans/providers" },
+  construction: { name: "Construction", path: "/services/construction/providers" },
+  interior: { name: "Interior Design", path: "/services/interior/providers" },
+};
+
+export const PROVIDER_VIEW_PERMISSIONS = ["user:view", "dashboard:view", "team:view"];
+export const PROVIDER_DOCUMENT_APPROVAL_PERMISSIONS = ["kyc:approve", "kyc:verify"];
+export const PROVIDER_VIEW_ROLES = [
+  "customer_care",
+  "customer_care_executive",
+  "customer_care_executives",
+  "customer_support_head",
+  "customer_support_team_lead",
+];
 
 /** Product workspaces shown in the top nav (bank-style tabs). */
 export const ADMIN_WORKSPACES = [
@@ -13,24 +29,22 @@ export const ADMIN_WORKSPACES = [
     id: "home_loans",
     label: "Home Loans",
     shortLabel: "Loans",
-    homePath: "/home-loans",
+    homePath: SERVICE_PROVIDER_WORKSPACES.home_loan.path,
     pathPrefixes: ["/home-loans"],
   },
   {
     id: "construction",
     label: "Construction",
     shortLabel: "Build",
-    homePath: "/services/construction",
+    homePath: SERVICE_PROVIDER_WORKSPACES.construction.path,
     pathPrefixes: ["/services/construction"],
-    comingSoon: true,
   },
   {
     id: "interior",
-    label: "Interior",
+    label: "Interior Design",
     shortLabel: "Interior",
-    homePath: "/services/interior",
+    homePath: SERVICE_PROVIDER_WORKSPACES.interior.path,
     pathPrefixes: ["/services/interior"],
-    comingSoon: true,
   },
   {
     id: "home_care",
@@ -120,15 +134,13 @@ export const getServiceWorkspaceMenu = (workspaceId) => {
   if (workspaceId === "home_loans") {
     // Loan-scoped routes only — keeps the top tab on Home Loans.
     return [
+      serviceLeaf(SERVICE_PROVIDER_WORKSPACES.home_loan.path, "Service Providers", Building2),
       serviceLeaf("/home-loans", "Applications", FileText),
       serviceLeaf("/home-loans/users", "Home Loan Users", UsersRound),
     ];
   }
-  if (workspaceId === "construction") {
-    return [serviceLeaf("/services/construction", "Dashboard", Hammer)];
-  }
-  if (workspaceId === "interior") {
-    return [serviceLeaf("/services/interior", "Dashboard", Paintbrush)];
+  if (workspaceId === "construction" || workspaceId === "interior") {
+    return [serviceLeaf(SERVICE_PROVIDER_WORKSPACES[workspaceId].path, "Service Providers", Building2)];
   }
   if (workspaceId === "home_care") {
     return [serviceLeaf("/services/home-care", "Dashboard", HeartHandshake)];
@@ -146,30 +158,30 @@ export const buildWorkspaceMenu = (rawMenuItems, workspaceId) => {
 /**
  * Who sees which tabs.
  * - Main: everyone
- * - Home Loans: same access as today's /home-loans sidebar entry
- * - Coming-soon services: super_admin / admin only (safe until those verticals launch)
+ * - Provider workspaces: same access as their provider list routes
+ * - Home Care: super_admin / admin only
  */
 export const getVisibleWorkspaces = (user) => {
   const role = String(user?.roleName || user?.role || "")
     .trim()
-    .toLowerCase();
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "_")
+    .replace(/^_+|_+$/g, "");
   const permissions = new Set(
     (Array.isArray(user?.permissions) ? user.permissions : []).map((p) =>
       String(p).trim().toLowerCase(),
     ),
   );
   const isElevated = role === "super_admin" || role === "admin";
-  const canHomeLoans =
+  const canViewProviders =
     isElevated ||
-    permissions.has("user:view") ||
-    permissions.has("dashboard:view") ||
-    permissions.has("team:view") ||
-    role.includes("customer_care") ||
-    role.includes("support");
+    permissions.has("*") ||
+    PROVIDER_VIEW_PERMISSIONS.some((permission) => permissions.has(permission)) ||
+    PROVIDER_VIEW_ROLES.includes(role);
 
   return ADMIN_WORKSPACES.filter((workspace) => {
     if (workspace.id === "main") return true;
-    if (workspace.id === "home_loans") return canHomeLoans;
+    if (["home_loans", "interior", "construction"].includes(workspace.id)) return canViewProviders;
     if (workspace.comingSoon) return isElevated;
     return false;
   });

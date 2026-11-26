@@ -1,7 +1,15 @@
 import { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
-import { ChevronLeft, ChevronRight, Search, UsersRound } from "lucide-react";
+import {
+  ChevronLeft,
+  ChevronRight,
+  FileSpreadsheet,
+  Loader2,
+  Search,
+  UsersRound,
+} from "lucide-react";
+import * as XLSX from "xlsx";
 import { listHomeLoanApplications } from "../../features/property/propertyService";
 
 const PAGE_SIZE = 50;
@@ -102,6 +110,9 @@ export default function HomeLoanUsersPage() {
   const [search, setSearch] = useState("");
   const [debouncedSearch, setDebouncedSearch] = useState("");
   const [page, setPage] = useState(1);
+  const [exportPages, setExportPages] = useState(1);
+  const [exporting, setExporting] = useState(false);
+  const [exportError, setExportError] = useState("");
 
   useEffect(() => {
     const timer = window.setTimeout(() => setDebouncedSearch(search.trim()), 300);
@@ -131,6 +142,7 @@ export default function HomeLoanUsersPage() {
     pages: 1,
     counts: { all: 0, existing: 0, new: 0 },
   };
+  const totalPages = Math.max(1, Number(meta.pages) || 1);
   const counts = meta.counts || {
     all: 0,
     existing: 0,
@@ -151,6 +163,10 @@ export default function HomeLoanUsersPage() {
     : people.length;
   const firstLoad = query.isLoading && !query.data;
 
+  useEffect(() => {
+    setExportPages((current) => Math.min(Math.max(1, current), totalPages));
+  }, [totalPages, audience, debouncedSearch]);
+
   const openPerson = (person) => {
     if (person.kind === "existing" && person.userId) {
       navigate(`/dashboard/users/${person.userId}`);
@@ -160,19 +176,121 @@ export default function HomeLoanUsersPage() {
     navigate(`/home-loans/leads/${mobile}`);
   };
 
+  const downloadExcel = async () => {
+    const pagesToFetch = Math.min(Math.max(1, Number(exportPages) || 1), totalPages);
+    setExporting(true);
+    setExportError("");
+    try {
+      const collected = [];
+      for (let nextPage = 1; nextPage <= pagesToFetch; nextPage += 1) {
+        const res = await listHomeLoanApplications({
+          audience,
+          q: debouncedSearch,
+          page: nextPage,
+          limit: PAGE_SIZE,
+        });
+        const batch = res.data?.data || [];
+        collected.push(...batch);
+        const batchPages = Number(res.data?.meta?.pages) || pagesToFetch;
+        if (!batch.length || nextPage >= batchPages) break;
+      }
+
+      const exportPeople = groupPeople(collected, audience);
+      if (!exportPeople.length) {
+        setExportError("No rows to export for the selected pages.");
+        return;
+      }
+
+      const sheetRows = exportPeople.map((person, index) => ({
+        SNo: index + 1,
+        Name: person.fullName || "",
+        Mobile: person.mobileNumber || "",
+        Email: person.email || "",
+        Account: person.kind === "new" ? "New lead" : "Existing user",
+        AccountStep: person.accountStep || "",
+        Role: person.roleLabel || "",
+        Forms: person.formCount,
+        LatestStatus: String(person.latestStatus || "new").replace(/_/g, " "),
+        LastSubmitted: whenLabel(person.latestAt),
+        Location: person.location || "",
+      }));
+
+      const sheet = XLSX.utils.json_to_sheet(sheetRows);
+      sheet["!cols"] = Object.keys(sheetRows[0] || {}).map((key) => ({
+        wch: Math.min(36, Math.max(12, key.length + 4)),
+      }));
+      const book = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(book, sheet, "Home Loan Users");
+      const stamp = new Date().toISOString().slice(0, 10);
+      const audienceTag = audience === "existing" ? "existing-users" : "new-leads";
+      XLSX.writeFile(
+        book,
+        `home-loan-users-${audienceTag}-p1-${pagesToFetch}-${stamp}.xlsx`,
+      );
+    } catch (error) {
+      setExportError(
+        error?.response?.data?.message ||
+          error?.message ||
+          "Excel download failed. Try again.",
+      );
+    } finally {
+      setExporting(false);
+    }
+  };
+
   return (
     <div className="mx-auto w-full max-w-[1180px] space-y-3">
-      <header className="flex items-start gap-3">
-        <span className="mt-0.5 flex h-9 w-9 items-center justify-center rounded-xl bg-emerald-50 text-emerald-700">
-          <UsersRound className="h-4 w-4" />
-        </span>
-        <div>
-          <h1 className="text-lg font-bold text-slate-900">Home Loan Users</h1>
-          <p className="text-xs text-slate-500">
-            Existing accounts open the full user profile. New leads open a loan-only detail page.
-          </p>
+      <header className="flex flex-wrap items-start justify-between gap-3">
+        <div className="flex items-start gap-3">
+          <span className="mt-0.5 flex h-9 w-9 items-center justify-center rounded-xl bg-emerald-50 text-emerald-700">
+            <UsersRound className="h-4 w-4" />
+          </span>
+          <div>
+            <h1 className="text-lg font-bold text-slate-900">Home Loan Users</h1>
+            <p className="text-xs text-slate-500">
+              Existing accounts open the full user profile. New leads open a loan-only detail page.
+            </p>
+          </div>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <label className="flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-[11px] text-slate-600">
+            <span className="font-semibold text-slate-500">Pages</span>
+            <input
+              type="number"
+              min={1}
+              max={totalPages}
+              value={exportPages}
+              disabled={exporting || meta.total <= 0}
+              onChange={(event) => {
+                const next = Number(event.target.value);
+                if (!Number.isFinite(next)) {
+                  setExportPages(1);
+                  return;
+                }
+                setExportPages(Math.min(Math.max(1, next), totalPages));
+              }}
+              className="h-7 w-14 rounded-md border border-slate-200 px-1.5 text-center text-xs font-semibold outline-none focus:border-emerald-500 disabled:opacity-50"
+            />
+            <span className="tabular-nums text-slate-400">/ {totalPages}</span>
+          </label>
+          <button
+            type="button"
+            disabled={exporting || meta.total <= 0}
+            onClick={downloadExcel}
+            className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-emerald-600 px-3 text-xs font-semibold text-white hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            {exporting ? (
+              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+            ) : (
+              <FileSpreadsheet className="h-3.5 w-3.5" />
+            )}
+            {exporting ? "Downloading…" : "Download Excel"}
+          </button>
         </div>
       </header>
+      {exportError ? (
+        <p className="text-xs font-medium text-rose-600">{exportError}</p>
+      ) : null}
 
       <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
         <div className="flex flex-wrap gap-1.5">

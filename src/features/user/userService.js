@@ -738,6 +738,62 @@ export const verifyUserPhoneNumberOTP = (id, formData) => {
  * SuperAdmin-only: start a short-lived read-only view-as session for exact web screens.
  * Returns a one-time exchangeCode — never the target's permanent login token.
  */
+export const listAdminServiceProviders = (params = {}) => {
+  const query = new URLSearchParams();
+  query.set("service", params.service || "home_loan");
+  if (params.status && params.status !== "all") query.set("status", params.status);
+  if (params.q) query.set("q", params.q);
+  query.set("page", String(params.page || 1));
+  query.set("limit", String(params.limit || 20));
+  return apiClient.get(`${SERVICES.USER}/service-providers/admin?${query.toString()}`);
+};
+
+export const getAdminServiceProvider = (id, service = "home_loan") =>
+  apiClient.get(
+    `${SERVICES.USER}/service-providers/admin/${id}?service=${encodeURIComponent(service)}`,
+  );
+
+export const approveAdminServiceProviderDocument = (id, service, kind, version) =>
+  apiClient.patch(
+    `${SERVICES.USER}/service-providers/admin/${id}/documents/${encodeURIComponent(kind)}/approve`,
+    { service, version },
+  );
+
+export const openAdminServiceProviderDocument = (id, service, kind, version) =>
+  apiClient.get(
+    `${SERVICES.USER}/service-providers/admin/${id}/documents/${encodeURIComponent(kind)}/preview`,
+    { params: { service, version } },
+  );
+
+export const updateAdminServiceProviderStatus = (id, isActive) =>
+  apiClient.patch(`${SERVICES.USER}/service-providers/admin/${id}/status`, {
+    isActive: Boolean(isActive),
+  });
+
+export const deleteAdminServiceProvider = (id, reason, service = "home_loan") =>
+  apiClient.delete(`${SERVICES.USER}/service-providers/admin/${id}`, {
+    data: { reason, service },
+  });
+
+export const listDeletedServiceProviders = (params = {}) => {
+  const query = new URLSearchParams();
+  query.set("service", params.service || "home_loan");
+  if (params.q) query.set("q", params.q);
+  query.set("page", String(params.page || 1));
+  query.set("limit", String(params.limit || 20));
+  return apiClient.get(
+    `${SERVICES.USER}/service-providers/admin/deleted?${query.toString()}`,
+  );
+};
+
+export const purgeDeletedServiceProvider = (id, service = "home_loan") =>
+  apiClient.delete(`${SERVICES.USER}/service-providers/admin/deleted/${id}`, { params: { service } });
+
+export const purgeAllDeletedServiceProviders = (service = "home_loan") =>
+  apiClient.delete(
+    `${SERVICES.USER}/service-providers/admin/deleted?service=${encodeURIComponent(service)}`,
+  );
+
 export const startUserImpersonation = async (userId) => {
   const res = await apiClient.post(
     `${SERVICES.USER}/auth/impersonate/${userId}`,

@@ -1,5 +1,5 @@
 //frontend/admin-dashboard/src/App.jsx
-import { BrowserRouter as Router, Route, Routes } from "react-router-dom";
+import { BrowserRouter as Router, Navigate, Route, Routes } from "react-router-dom";
 import { Suspense, lazy } from "react";
 import { Toaster } from "sonner";
 import Layout from "./components/Layout/Layout";
@@ -8,11 +8,22 @@ import ErrorBoundary from "./components/common/ErrorBoundary";
 import PublicRoute from "./pages/PublicRoute";
 import ProtectedRoute from "./pages/ProtectedRoute";
 import PermissionRoute from "./pages/PermissionRoute";
+import {
+  PROVIDER_VIEW_PERMISSIONS,
+  PROVIDER_VIEW_ROLES,
+  SERVICE_PROVIDER_WORKSPACES,
+} from "./features/adminWorkspace/adminWorkspaceConfig";
 
 // Lazy Loaded Pages
 const Dashboard = lazy(() => import("./pages/Dashboards/MainDashboard"));
 const FollowUpTrackingPage = lazy(() => import("./pages/Dashboards/FollowUpTrackingPage.jsx"));
 const HomeLoansPage = lazy(() => import("./pages/Dashboards/HomeLoansPage.jsx"));
+const HomeLoanProvidersPage = lazy(() =>
+  import("./pages/Dashboards/HomeLoanProvidersPage.jsx"),
+);
+const HomeLoanProviderDetailPage = lazy(() =>
+  import("./pages/Dashboards/HomeLoanProviderDetailPage.jsx"),
+);
 const HomeLoanUsersPage = lazy(() => import("./pages/Dashboards/HomeLoanUsersPage.jsx"));
 const HomeLoanLeadDetailPage = lazy(() =>
   import("./pages/Dashboards/HomeLoanLeadDetailPage.jsx"),
@@ -389,6 +400,26 @@ function App() {
                     </PermissionRoute>
                   }
                 />
+                {Object.entries(SERVICE_PROVIDER_WORKSPACES).flatMap(([service, { path }]) => [
+                  <Route
+                    key={path}
+                    path={path}
+                    element={
+                      <PermissionRoute anyPermissions={PROVIDER_VIEW_PERMISSIONS} legacyRoles={PROVIDER_VIEW_ROLES}>
+                        <HomeLoanProvidersPage key={service} service={service} />
+                      </PermissionRoute>
+                    }
+                  />,
+                  <Route
+                    key={`${path}/:id`}
+                    path={`${path}/:id`}
+                    element={
+                      <PermissionRoute anyPermissions={PROVIDER_VIEW_PERMISSIONS} legacyRoles={PROVIDER_VIEW_ROLES}>
+                        <HomeLoanProviderDetailPage key={service} service={service} />
+                      </PermissionRoute>
+                    }
+                  />,
+                ])}
                 <Route
                   path="/home-loans"
                   element={
@@ -441,28 +472,13 @@ function App() {
                   }
                 />
 
-                {/* Other service workspaces (shell ready; screens come later) */}
                 <Route
                   path="/services/construction"
-                  element={
-                    <PermissionRoute
-                      anyPermissions={["dashboard:view", "user:view", "team:view"]}
-                      legacyRoles={["super_admin", "admin"]}
-                    >
-                      <ServiceWorkspaceComingSoon />
-                    </PermissionRoute>
-                  }
+                  element={<Navigate to={SERVICE_PROVIDER_WORKSPACES.construction.path} replace />}
                 />
                 <Route
                   path="/services/interior"
-                  element={
-                    <PermissionRoute
-                      anyPermissions={["dashboard:view", "user:view", "team:view"]}
-                      legacyRoles={["super_admin", "admin"]}
-                    >
-                      <ServiceWorkspaceComingSoon />
-                    </PermissionRoute>
-                  }
+                  element={<Navigate to={SERVICE_PROVIDER_WORKSPACES.interior.path} replace />}
                 />
                 <Route
                   path="/services/home-care"

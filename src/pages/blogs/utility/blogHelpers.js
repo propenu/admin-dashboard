@@ -82,8 +82,8 @@ export const formatDate = (dateString) => {
 
 export const resolveBlogImage = (image) => {
   if (!image) return "";
-  if (typeof image === "string") return image;
-  return (
+  if (typeof image === "string") return image.trim();
+  const source = (
     image.url ||
     image.location ||
     image.src ||
@@ -91,6 +91,7 @@ export const resolveBlogImage = (image) => {
     image.path ||
     ""
   );
+  return typeof source === "string" ? source.trim() : "";
 };
 
 export const truncateText = (text, maxLength = 120) => {

@@ -1,5 +1,5 @@
 // /blogs/components/BlogCard.jsx
-import React from "react";
+import React, { useState } from "react";
 import {
   Clock,
   Tag,
@@ -28,15 +28,17 @@ const BlogCard = ({
 }) => {
   const status = getBlogStatusConfig(blog?.published);
   const featuredImage = resolveBlogImage(blog?.featuredImage);
+  const [failedImage, setFailedImage] = useState("");
 
   return (
     <div className="group relative bg-white rounded-2xl border border-gray-100 shadow-sm hover:shadow-md transition-all duration-300 overflow-hidden flex flex-col">
       {/* Same frame + fill for every card (matches first-two pattern) */}
       <div className="relative aspect-[16/7.7] w-full overflow-hidden border-b border-slate-100 bg-[#eef6f1]">
-        {featuredImage ? (
+        {featuredImage && featuredImage !== failedImage ? (
           <img
             src={featuredImage}
             alt={blog?.imageAlt || blog?.title}
+            onError={() => setFailedImage(featuredImage)}
             className="absolute inset-0 h-full w-full object-cover object-center"
           />
         ) : (

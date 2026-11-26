@@ -40,7 +40,12 @@ const EMPTY_FAQ = { question: "", answer: "" };
 
 const createEmptyForm = () => ({
   title: "",
+  contentType: "article",
   excerpt: "",
+  url: "",
+  videoTitle: "",
+  videoDescription: "",
+  videoFormat: "landscape",
   featuredImage: "",
   imageAlt: "",
   content: "",
@@ -99,8 +104,17 @@ const BlogFormModal = ({
       setForm({
         ...createEmptyForm(),
         ...initialData,
+        contentType: initialData.contentType || (
+          initialData.url?.trim() && !initialData.content?.trim() && !initialData.articleSections?.length
+            ? "youtube_video"
+            : "article"
+        ),
         published: toBool(initialData.published),
         featured: toBool(initialData.featured),
+        url: initialData.url || "",
+        videoTitle: initialData.videoTitle || "",
+        videoDescription: initialData.videoDescription || "",
+        videoFormat: initialData.videoFormat === "short" ? "short" : "landscape",
         tags: Array.isArray(initialData.tags)
           ? initialData.tags.join(", ")
           : initialData.tags || "",
@@ -178,12 +192,21 @@ const BlogFormModal = ({
   const handleSubmit = (e) => {
     e.preventDefault();
     setFeaturedImageError("");
+    const videoUrl = String(form.url || "").trim();
+    if (form.contentType === "youtube_video" && !videoUrl) {
+      toast.error("Enter a video URL for PropView.");
+      return;
+    }
 
     const readTimeNum = Number(form.readTime);
     const payload = {
       ...form,
       published: toBool(form.published),
       featured: toBool(form.featured),
+      url: videoUrl,
+      videoTitle: String(form.videoTitle || "").trim(),
+      videoDescription: String(form.videoDescription || "").trim(),
+      videoFormat: form.videoFormat === "short" ? "short" : "landscape",
       featuredImage: featuredImageFile
         ? undefined
         : resolveBlogImage(form.featuredImage) || featuredImagePreview || "",
@@ -405,6 +428,65 @@ const BlogFormModal = ({
                   className={fieldInputCls(fieldErrors.tags)}
                 />
               </Field>
+              <div className="rounded-xl border border-gray-100 bg-gray-50/80 p-3 space-y-3">
+                <p className="text-xs font-semibold uppercase tracking-wider text-gray-500">
+                  Video
+                </p>
+                <Field label="Content type" error={fieldErrors.contentType}>
+                  <select
+                    value={form.contentType}
+                    onChange={(e) => set("contentType", e.target.value)}
+                    className={fieldInputCls(fieldErrors.contentType)}
+                  >
+                    <option value="article">Blog article</option>
+                    <option value="youtube_video">PropView video</option>
+                  </select>
+                </Field>
+                <Field label="Video URL" error={fieldErrors.url}>
+                  <input
+                    value={form.url}
+                    onChange={(e) => {
+                      const videoUrl = e.target.value;
+                      set("url", videoUrl);
+                      if (/^https?:\/\/(?:www\.|m\.)?youtube\.com\/shorts\//i.test(videoUrl.trim())) {
+                        set("videoFormat", "short");
+                      }
+                    }}
+                    placeholder="https://www.youtube.com/watch?v=... or a direct video link"
+                    className={fieldInputCls(fieldErrors.url)}
+                  />
+                </Field>
+                <Field label="Video Title" error={fieldErrors.videoTitle}>
+                  <input
+                    value={form.videoTitle}
+                    onChange={(e) => set("videoTitle", e.target.value)}
+                    placeholder="Title shown with the video"
+                    className={fieldInputCls(fieldErrors.videoTitle)}
+                  />
+                </Field>
+                <Field label="Video Description" error={fieldErrors.videoDescription}>
+                  <textarea
+                    rows={2}
+                    value={form.videoDescription}
+                    onChange={(e) => set("videoDescription", e.target.value)}
+                    placeholder="Short description under the video"
+                    className={fieldInputCls(fieldErrors.videoDescription)}
+                  />
+                </Field>
+                <Toggle
+                  label="Short video"
+                  description={
+                    form.videoFormat === "short"
+                      ? "Vertical short (9:16), including YouTube Shorts"
+                      : "Landscape video (16:9)"
+                  }
+                  checked={form.videoFormat === "short"}
+                  onChange={(checked) =>
+                    set("videoFormat", checked ? "short" : "landscape")
+                  }
+                  onColor="bg-emerald-500"
+                />
+              </div>
               <Field label="Featured Image (optional)">
                 <div className="rounded-xl border border-dashed border-emerald-200 bg-emerald-50/40 p-3 space-y-3">
                   <div className="rounded-lg border border-emerald-100 bg-white px-3 py-2.5 text-[11px] leading-relaxed text-gray-600">

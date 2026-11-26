@@ -1,5 +1,5 @@
 // src/features/blogs/components/BlogDetailDrawer.jsx
-import React from "react";
+import React, { useState } from "react";
 import {
   X,
   Clock,
@@ -26,10 +26,12 @@ import {
 } from "../utility/blogHelpers";
 
 const BlogDetailDrawer = ({ blog, isOpen, onClose, onShare }) => {
+  const [failedImage, setFailedImage] = useState("");
   if (!isOpen || !blog) return null;
 
   const status = getBlogStatusConfig(blog?.published);
   const featuredImage = resolveBlogImage(blog?.featuredImage);
+  const showImage = featuredImage && featuredImage !== failedImage;
   const tags = toList(blog?.tags);
   const metaKeywords = toList(blog?.metaKeywords);
 
@@ -68,11 +70,12 @@ const BlogDetailDrawer = ({ blog, isOpen, onClose, onShare }) => {
         </div>
 
         <article>
-          {featuredImage ? (
+          {showImage ? (
             <div className="relative aspect-[16/7.7] w-full overflow-hidden bg-[#eef6f1]">
               <img
                 src={featuredImage}
                 alt={blog?.imageAlt || blog?.title || "Blog image"}
+                onError={() => setFailedImage(featuredImage)}
                 className="absolute inset-0 h-full w-full object-cover object-center"
               />
               <div className="absolute inset-x-0 bottom-0 z-10 bg-gradient-to-t from-black/55 via-black/15 to-transparent px-5 sm:px-7 py-5">
@@ -86,7 +89,7 @@ const BlogDetailDrawer = ({ blog, isOpen, onClose, onShare }) => {
           )}
 
           <div className="px-5 sm:px-7 py-6 space-y-6">
-            {!featuredImage && <HeroBadges status={status} blog={blog} />}
+            {!showImage && <HeroBadges status={status} blog={blog} />}
 
             <header className="space-y-3">
               <div className="flex flex-wrap items-center gap-2 text-xs text-gray-500">
@@ -131,6 +134,20 @@ const BlogDetailDrawer = ({ blog, isOpen, onClose, onShare }) => {
             </header>
 
             <InfoGrid blog={blog} imageUrl={featuredImage} />
+
+            {(blog?.url || blog?.videoTitle || blog?.videoDescription) && (
+              <ContentPanel title="Video" icon={<LinkIcon size={15} />}>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <MetaRow label="Video URL" value={blog?.url} link wide />
+                  <MetaRow label="Video Title" value={blog?.videoTitle} />
+                  <MetaRow
+                    label="Format"
+                    value={blog?.videoFormat === "short" ? "Short (9:16)" : "Landscape (16:9)"}
+                  />
+                  <MetaRow label="Video Description" value={blog?.videoDescription} wide />
+                </div>
+              </ContentPanel>
+            )}
 
             {blog?.content && (
               <ContentPanel title="Main Content">
