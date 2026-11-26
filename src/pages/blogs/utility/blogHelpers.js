@@ -1,5 +1,32 @@
 // src/features/blogs/utility/blogHelpers.js
 
+export const getBlogVideoPreview = (value) => {
+  try {
+    const url = new URL(value);
+    if (!["https:", "http:"].includes(url.protocol)) return null;
+
+    const host = url.hostname.replace(/^(www\.|m\.)/, "");
+    const [, route, pathId] = url.pathname.split("/");
+    let id;
+    if (host === "youtu.be") {
+      id = route;
+    } else if (host === "youtube.com" || host === "youtube-nocookie.com") {
+      id = route === "watch" ? url.searchParams.get("v") : undefined;
+      if (["embed", "shorts", "live"].includes(route)) id = pathId;
+    }
+
+    if (id && /^[\w-]{11}$/.test(id)) {
+      return {
+        href: url.href,
+        thumbnail: `https://img.youtube.com/vi/${id}/hqdefault.jpg`,
+      };
+    }
+    return { href: url.href };
+  } catch {
+    return null;
+  }
+};
+
 /**
  * Live article hero on propenu.com uses CSS aspect-[16/7.7] (~2.08:1)
  * inside a ~850px column. Upload exactly this ratio to avoid edge cropping.

@@ -2,7 +2,7 @@
 import React from "react";
 import { FileText, Globe, FileEdit, Star } from "lucide-react";
 
-const BlogStatsBar = ({ blogs = [] }) => {
+const BlogStatsBar = ({ blogs = [], totalLabel = "Total Blogs" }) => {
   const total = blogs.length;
   const published = blogs.filter((b) => b?.published).length;
   const drafts = blogs.filter((b) => !b?.published).length;
@@ -10,7 +10,7 @@ const BlogStatsBar = ({ blogs = [] }) => {
 
   const stats = [
     {
-      label: "Total Blogs",
+      label: totalLabel,
       value: total,
       icon: <FileText size={16} />,
       color: "text-gray-600 bg-gray-50 border-gray-200",

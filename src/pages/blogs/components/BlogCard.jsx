@@ -2,6 +2,7 @@
 import React, { useState } from "react";
 import {
   Clock,
+  Play,
   Tag,
   Share2,
   Eye,
@@ -12,6 +13,7 @@ import {
   formatDate,
   formatReadTime,
   getBlogStatusConfig,
+  getBlogVideoPreview,
   getTagColor,
   resolveBlogImage,
   truncateText,
@@ -19,6 +21,7 @@ import {
 
 const BlogCard = ({
   blog,
+  isVideo = false,
   onEdit,
   onDelete,
   onLike,
@@ -27,24 +30,42 @@ const BlogCard = ({
   likeLoading,
 }) => {
   const status = getBlogStatusConfig(blog?.published);
+  const videoPreview = isVideo ? getBlogVideoPreview(blog?.url) : null;
+  const title = (isVideo && blog?.videoTitle) || blog?.title;
   const featuredImage = resolveBlogImage(blog?.featuredImage);
   const [failedImage, setFailedImage] = useState("");
+  const image = videoPreview?.thumbnail || featuredImage;
 
   return (
     <div className="group relative bg-white rounded-2xl border border-gray-100 shadow-sm hover:shadow-md transition-all duration-300 overflow-hidden flex flex-col">
       {/* Same frame + fill for every card (matches first-two pattern) */}
       <div className="relative aspect-[16/7.7] w-full overflow-hidden border-b border-slate-100 bg-[#eef6f1]">
-        {featuredImage && featuredImage !== failedImage ? (
+        {image && image !== failedImage ? (
           <img
-            src={featuredImage}
-            alt={blog?.imageAlt || blog?.title}
-            onError={() => setFailedImage(featuredImage)}
+            src={image}
+            alt={isVideo ? "" : blog?.imageAlt || title}
+            loading="lazy"
+            onError={() => setFailedImage(image)}
             className="absolute inset-0 h-full w-full object-cover object-center"
           />
         ) : (
           <div className="flex h-full w-full items-center justify-center bg-gradient-to-br from-emerald-50 to-teal-100">
-            <Tag size={36} className="text-emerald-300" />
+            {!isVideo && <Tag size={36} className="text-emerald-300" />}
           </div>
+        )}
+
+        {videoPreview && (
+          <a
+            href={videoPreview.href}
+            target="_blank"
+            rel="noopener noreferrer"
+            aria-label={`Open video in a new tab: ${title}`}
+            className="absolute inset-0 flex items-center justify-center bg-black/10 transition-colors hover:bg-black/25 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-emerald-500"
+          >
+            <span className="flex h-12 w-12 items-center justify-center rounded-full bg-black/75 text-white">
+              <Play size={22} fill="currentColor" aria-hidden="true" />
+            </span>
+          </a>
         )}
 
         <span
@@ -71,12 +92,12 @@ const BlogCard = ({
 
         {/* Title */}
         <h3 className="text-sm font-semibold text-gray-800 leading-snug line-clamp-2 group-hover:text-emerald-700 transition-colors">
-          {blog?.title}
+          {title}
         </h3>
 
         {/* Excerpt */}
         <p className="text-xs text-gray-500 line-clamp-2 leading-relaxed">
-          {truncateText(blog?.excerpt, 100)}
+          {truncateText(isVideo ? blog?.videoDescription : blog?.excerpt, 100)}
         </p>
 
         {/* Tags */}
@@ -100,10 +121,14 @@ const BlogCard = ({
 
         {/* Meta row */}
         <div className="flex items-center gap-3 text-[11px] text-gray-400 mt-auto pt-2 border-t border-gray-50">
-          <span className="flex items-center gap-1">
-            <Clock size={11} />
-            {formatReadTime(blog?.readTime)}
-          </span>
+          {isVideo ? (
+            <span>{blog?.videoFormat === "short" ? "Short video" : "Video"}</span>
+          ) : (
+            <span className="flex items-center gap-1">
+              <Clock size={11} />
+              {formatReadTime(blog?.readTime)}
+            </span>
+          )}
           <span className="flex items-center gap-1">
             {formatDate(blog?.createdAt || blog?.updatedAt)}
           </span>

@@ -40,7 +40,6 @@ const EMPTY_FAQ = { question: "", answer: "" };
 
 const createEmptyForm = () => ({
   title: "",
-  contentType: "article",
   excerpt: "",
   url: "",
   videoTitle: "",
@@ -80,10 +79,14 @@ const BlogFormModal = ({
   onClose,
   onSubmit,
   initialData = null,
+  entryContentType = "article",
   loading = false,
   error = null,
 }) => {
   const isEdit = !!initialData;
+  const isVideo = entryContentType === "youtube_video";
+  const entryLabel = isVideo ? "YouTube Video" : "Blog";
+  const entryName = isVideo ? "video" : "blog";
 
   const [form, setForm] = useState(createEmptyForm);
   const [expandedSections, setExpandedSections] = useState(
@@ -104,11 +107,6 @@ const BlogFormModal = ({
       setForm({
         ...createEmptyForm(),
         ...initialData,
-        contentType: initialData.contentType || (
-          initialData.url?.trim() && !initialData.content?.trim() && !initialData.articleSections?.length
-            ? "youtube_video"
-            : "article"
-        ),
         published: toBool(initialData.published),
         featured: toBool(initialData.featured),
         url: initialData.url || "",
@@ -193,20 +191,36 @@ const BlogFormModal = ({
     e.preventDefault();
     setFeaturedImageError("");
     const videoUrl = String(form.url || "").trim();
-    if (form.contentType === "youtube_video" && !videoUrl) {
+    if (isVideo && !videoUrl) {
       toast.error("Enter a video URL for PropView.");
+      return;
+    }
+
+    const videoFields = {
+      url: videoUrl,
+      videoTitle: String(form.videoTitle || "").trim(),
+      videoDescription: String(form.videoDescription || "").trim(),
+      videoFormat: form.videoFormat === "short" ? "short" : "landscape",
+    };
+
+    if (isVideo) {
+      onSubmit({
+        contentType: "youtube_video",
+        title: form.title,
+        published: toBool(form.published),
+        featured: toBool(form.featured),
+        ...(isEdit && { slug: initialData.slug, publishedAt: initialData.publishedAt }),
+        ...videoFields,
+      });
       return;
     }
 
     const readTimeNum = Number(form.readTime);
     const payload = {
       ...form,
+      contentType: "article",
       published: toBool(form.published),
       featured: toBool(form.featured),
-      url: videoUrl,
-      videoTitle: String(form.videoTitle || "").trim(),
-      videoDescription: String(form.videoDescription || "").trim(),
-      videoFormat: form.videoFormat === "short" ? "short" : "landscape",
       featuredImage: featuredImageFile
         ? undefined
         : resolveBlogImage(form.featuredImage) || featuredImagePreview || "",
@@ -225,6 +239,10 @@ const BlogFormModal = ({
         .map((t) => t.trim())
         .filter(Boolean),
     };
+    delete payload.url;
+    delete payload.videoTitle;
+    delete payload.videoDescription;
+    delete payload.videoFormat;
     // Remove profileImage from author if present
     const { profileImage, ...authorClean } = payload.author || {};
     payload.author = authorClean;
@@ -319,7 +337,7 @@ const BlogFormModal = ({
         ? "Update & Publish"
         : "Update Draft"
       : isPublished
-        ? "Publish Blog"
+        ? `Publish ${entryLabel}`
         : "Save as Draft";
 
   return (
@@ -330,7 +348,7 @@ const BlogFormModal = ({
           <div>
             <div className="flex flex-wrap items-center gap-2">
               <h2 className="text-base font-semibold text-gray-800">
-                {isEdit ? "Edit Blog" : "Create New Blog"}
+                {isEdit ? `Edit ${entryLabel}` : `Create New ${entryLabel}`}
               </h2>
               <span
                 className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${statusCfg.color}`}
@@ -345,7 +363,7 @@ const BlogFormModal = ({
             </div>
             <p className="text-xs text-gray-400 mt-0.5">
               {isEdit
-                ? "Update blog details below"
+                ? `Update ${entryName} details below`
                 : "Starts as Draft — turn on Published when ready to go live"}
             </p>
           </div>
@@ -387,228 +405,229 @@ const BlogFormModal = ({
                   required
                   value={form.title}
                   onChange={(e) => handleTitleChange(e.target.value)}
-                  placeholder="Enter blog title"
+                  placeholder={isVideo ? "Enter video entry title" : "Enter blog title"}
                   className={fieldInputCls(fieldErrors.title)}
                 />
               </Field>
-              <Field label="Excerpt (optional)" error={fieldErrors.excerpt}>
-                <textarea
-                  rows={2}
-                  value={form.excerpt}
-                  onChange={(e) => set("excerpt", e.target.value)}
-                  placeholder="Short summary of the blog"
-                  className={fieldInputCls(fieldErrors.excerpt)}
-                />
-              </Field>
-              <div className="grid grid-cols-2 gap-3">
-                <Field label="Category (optional)" error={fieldErrors.category}>
-                  <input
-                    value={form.category}
-                    onChange={(e) => set("category", e.target.value)}
-                    placeholder="e.g. Commercial Property"
-                    className={fieldInputCls(fieldErrors.category)}
-                  />
-                </Field>
-                <Field label="Read Time (mins)" error={fieldErrors.readTime}>
-                  <input
-                    type="number"
-                    min={1}
-                    value={form.readTime}
-                    onChange={(e) => set("readTime", e.target.value)}
-                    placeholder="e.g. 6 (optional, default 5)"
-                    className={fieldInputCls(fieldErrors.readTime)}
-                  />
-                </Field>
-              </div>
-              <Field label="Tags (comma-separated)" error={fieldErrors.tags}>
-                <input
-                  value={form.tags}
-                  onChange={(e) => set("tags", e.target.value)}
-                  placeholder="Commercial Property, Office Space, ..."
-                  className={fieldInputCls(fieldErrors.tags)}
-                />
-              </Field>
-              <div className="rounded-xl border border-gray-100 bg-gray-50/80 p-3 space-y-3">
-                <p className="text-xs font-semibold uppercase tracking-wider text-gray-500">
-                  Video
-                </p>
-                <Field label="Content type" error={fieldErrors.contentType}>
-                  <select
-                    value={form.contentType}
-                    onChange={(e) => set("contentType", e.target.value)}
-                    className={fieldInputCls(fieldErrors.contentType)}
-                  >
-                    <option value="article">Blog article</option>
-                    <option value="youtube_video">PropView video</option>
-                  </select>
-                </Field>
-                <Field label="Video URL" error={fieldErrors.url}>
-                  <input
-                    value={form.url}
-                    onChange={(e) => {
-                      const videoUrl = e.target.value;
-                      set("url", videoUrl);
-                      if (/^https?:\/\/(?:www\.|m\.)?youtube\.com\/shorts\//i.test(videoUrl.trim())) {
-                        set("videoFormat", "short");
-                      }
-                    }}
-                    placeholder="https://www.youtube.com/watch?v=... or a direct video link"
-                    className={fieldInputCls(fieldErrors.url)}
-                  />
-                </Field>
-                <Field label="Video Title" error={fieldErrors.videoTitle}>
-                  <input
-                    value={form.videoTitle}
-                    onChange={(e) => set("videoTitle", e.target.value)}
-                    placeholder="Title shown with the video"
-                    className={fieldInputCls(fieldErrors.videoTitle)}
-                  />
-                </Field>
-                <Field label="Video Description" error={fieldErrors.videoDescription}>
-                  <textarea
-                    rows={2}
-                    value={form.videoDescription}
-                    onChange={(e) => set("videoDescription", e.target.value)}
-                    placeholder="Short description under the video"
-                    className={fieldInputCls(fieldErrors.videoDescription)}
-                  />
-                </Field>
-                <Toggle
-                  label="Short video"
-                  description={
-                    form.videoFormat === "short"
-                      ? "Vertical short (9:16), including YouTube Shorts"
-                      : "Landscape video (16:9)"
-                  }
-                  checked={form.videoFormat === "short"}
-                  onChange={(checked) =>
-                    set("videoFormat", checked ? "short" : "landscape")
-                  }
-                  onColor="bg-emerald-500"
-                />
-              </div>
-              <Field label="Featured Image (optional)">
-                <div className="rounded-xl border border-dashed border-emerald-200 bg-emerald-50/40 p-3 space-y-3">
-                  <div className="rounded-lg border border-emerald-100 bg-white px-3 py-2.5 text-[11px] leading-relaxed text-gray-600">
-                    <p className="font-bold text-emerald-800">
-                      Optional hero image — add only if you want one
-                    </p>
-                    <p className="mt-1">
-                      Recommended{" "}
-                      <span className="font-semibold text-gray-800">
-                        {BLOG_FEATURED_IMAGE.label}
-                      </span>{" "}
-                      ({BLOG_FEATURED_IMAGE.ratioLabel}) · max{" "}
-                      <span className="font-semibold text-gray-800">1 MB</span> ·
-                      PNG / JPG / WebP
-                    </p>
-                    <p className="mt-1 text-gray-500">
-                      You can create or update the blog without an image. If you
-                      upload one, it must match this size so edges are not cut
-                      on propenu.com.
-                    </p>
-                  </div>
-
-                  <input
-                    ref={imageInputRef}
-                    type="file"
-                    accept={BLOG_FEATURED_IMAGE.accept}
-                    className="hidden"
-                    onChange={handleFeaturedImageChange}
-                  />
-
-                  {/* Same aspect frame as live site: 16/7.7 */}
-                  <div className="relative aspect-[16/7.7] w-full overflow-hidden rounded-xl border border-gray-200 bg-[#eef6f1]">
-                    {featuredImagePreview ? (
-                      <img
-                        src={featuredImagePreview}
-                        alt={form.imageAlt || "Featured blog preview"}
-                        className="absolute inset-0 h-full w-full object-contain"
+              {!isVideo && (
+                <>
+                  <Field label="Excerpt (optional)" error={fieldErrors.excerpt}>
+                    <textarea
+                      rows={2}
+                      value={form.excerpt}
+                      onChange={(e) => set("excerpt", e.target.value)}
+                      placeholder="Short summary of the blog"
+                      className={fieldInputCls(fieldErrors.excerpt)}
+                    />
+                  </Field>
+                  <div className="grid grid-cols-2 gap-3">
+                    <Field label="Category (optional)" error={fieldErrors.category}>
+                      <input
+                        value={form.category}
+                        onChange={(e) => set("category", e.target.value)}
+                        placeholder="e.g. Commercial Property"
+                        className={fieldInputCls(fieldErrors.category)}
                       />
-                    ) : (
-                      <div className="absolute inset-0 flex flex-col items-center justify-center px-4 text-center">
-                        <ImageIcon size={22} className="text-emerald-600" />
-                        <p className="mt-2 text-xs font-semibold text-gray-700">
-                          No image yet (optional)
-                        </p>
-                        <p className="mt-0.5 text-[10px] text-gray-400">
-                          Preview appears here when you add one
-                        </p>
-                      </div>
-                    )}
+                    </Field>
+                    <Field label="Read Time (mins)" error={fieldErrors.readTime}>
+                      <input
+                        type="number"
+                        min={1}
+                        value={form.readTime}
+                        onChange={(e) => set("readTime", e.target.value)}
+                        placeholder="e.g. 6 (optional, default 5)"
+                        className={fieldInputCls(fieldErrors.readTime)}
+                      />
+                    </Field>
                   </div>
-
-                  {featuredImagePreview ? (
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <div className="min-w-0">
-                        <p className="truncate text-sm font-semibold text-gray-700">
-                          {featuredImageFile?.name || "Current featured image"}
+                  <Field label="Tags (comma-separated)" error={fieldErrors.tags}>
+                    <input
+                      value={form.tags}
+                      onChange={(e) => set("tags", e.target.value)}
+                      placeholder="Commercial Property, Office Space, ..."
+                      className={fieldInputCls(fieldErrors.tags)}
+                    />
+                  </Field>
+                </>
+              )}
+              {isVideo && (
+                <div className="rounded-xl border border-gray-100 bg-gray-50/80 p-3 space-y-3">
+                  <p className="text-xs font-semibold uppercase tracking-wider text-gray-500">
+                    Video
+                  </p>
+                  <Field label="Video URL *" error={fieldErrors.url}>
+                    <input
+                      required
+                      value={form.url}
+                      onChange={(e) => {
+                        const videoUrl = e.target.value;
+                        set("url", videoUrl);
+                        if (/^https?:\/\/(?:www\.|m\.)?youtube\.com\/shorts\//i.test(videoUrl.trim())) {
+                          set("videoFormat", "short");
+                        }
+                      }}
+                      placeholder="https://www.youtube.com/watch?v=... or a direct video link"
+                      className={fieldInputCls(fieldErrors.url)}
+                    />
+                  </Field>
+                  <Field label="Video Title" error={fieldErrors.videoTitle}>
+                    <input
+                      value={form.videoTitle}
+                      onChange={(e) => set("videoTitle", e.target.value)}
+                      placeholder="Title shown with the video"
+                      className={fieldInputCls(fieldErrors.videoTitle)}
+                    />
+                  </Field>
+                  <Field label="Video Description" error={fieldErrors.videoDescription}>
+                    <textarea
+                      rows={2}
+                      value={form.videoDescription}
+                      onChange={(e) => set("videoDescription", e.target.value)}
+                      placeholder="Short description under the video"
+                      className={fieldInputCls(fieldErrors.videoDescription)}
+                    />
+                  </Field>
+                  <Toggle
+                    label="Short video"
+                    description={
+                      form.videoFormat === "short"
+                        ? "Vertical short (9:16), including YouTube Shorts"
+                        : "Landscape video (16:9)"
+                    }
+                    checked={form.videoFormat === "short"}
+                    onChange={(checked) =>
+                      set("videoFormat", checked ? "short" : "landscape")
+                    }
+                    onColor="bg-emerald-500"
+                  />
+                </div>
+              )}
+              {!isVideo && (
+                <>
+                  <Field label="Featured Image (optional)">
+                    <div className="rounded-xl border border-dashed border-emerald-200 bg-emerald-50/40 p-3 space-y-3">
+                      <div className="rounded-lg border border-emerald-100 bg-white px-3 py-2.5 text-[11px] leading-relaxed text-gray-600">
+                        <p className="font-bold text-emerald-800">
+                          Optional hero image — add only if you want one
                         </p>
-                        <p className="text-[11px] text-gray-400">
-                          {isEdit
-                            ? "Remove current image, then upload a new one to replace it"
-                            : `Replace with another ${BLOG_FEATURED_IMAGE.label} image (max 1 MB)`}
+                        <p className="mt-1">
+                          Recommended{" "}
+                          <span className="font-semibold text-gray-800">
+                            {BLOG_FEATURED_IMAGE.label}
+                          </span>{" "}
+                          ({BLOG_FEATURED_IMAGE.ratioLabel}) · max{" "}
+                          <span className="font-semibold text-gray-800">1 MB</span> ·
+                          PNG / JPG / WebP
+                        </p>
+                        <p className="mt-1 text-gray-500">
+                          You can create or update the blog without an image. If you
+                          upload one, it must match this size so edges are not cut
+                          on propenu.com.
                         </p>
                       </div>
-                      <div className="flex flex-wrap gap-2">
+
+                      <input
+                        ref={imageInputRef}
+                        type="file"
+                        accept={BLOG_FEATURED_IMAGE.accept}
+                        className="hidden"
+                        onChange={handleFeaturedImageChange}
+                      />
+
+                      {/* Same aspect frame as live site: 16/7.7 */}
+                      <div className="relative aspect-[16/7.7] w-full overflow-hidden rounded-xl border border-gray-200 bg-[#eef6f1]">
+                        {featuredImagePreview ? (
+                          <img
+                            src={featuredImagePreview}
+                            alt={form.imageAlt || "Featured blog preview"}
+                            className="absolute inset-0 h-full w-full object-contain"
+                          />
+                        ) : (
+                          <div className="absolute inset-0 flex flex-col items-center justify-center px-4 text-center">
+                            <ImageIcon size={22} className="text-emerald-600" />
+                            <p className="mt-2 text-xs font-semibold text-gray-700">
+                              No image yet (optional)
+                            </p>
+                            <p className="mt-0.5 text-[10px] text-gray-400">
+                              Preview appears here when you add one
+                            </p>
+                          </div>
+                        )}
+                      </div>
+
+                      {featuredImagePreview ? (
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <div className="min-w-0">
+                            <p className="truncate text-sm font-semibold text-gray-700">
+                              {featuredImageFile?.name || "Current featured image"}
+                            </p>
+                            <p className="text-[11px] text-gray-400">
+                              {isEdit
+                                ? "Remove current image, then upload a new one to replace it"
+                                : `Replace with another ${BLOG_FEATURED_IMAGE.label} image (max 1 MB)`}
+                            </p>
+                          </div>
+                          <div className="flex flex-wrap gap-2">
+                            <button
+                              type="button"
+                              onClick={() => imageInputRef.current?.click()}
+                              className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-700"
+                            >
+                              <Upload size={13} /> Change Image
+                            </button>
+                            <button
+                              type="button"
+                              onClick={clearFeaturedImage}
+                              className="inline-flex items-center gap-1.5 rounded-lg border border-red-100 bg-red-50 px-3 py-1.5 text-xs font-semibold text-red-600 hover:bg-red-100"
+                            >
+                              <X size={13} /> Remove
+                            </button>
+                          </div>
+                        </div>
+                      ) : (
                         <button
                           type="button"
                           onClick={() => imageInputRef.current?.click()}
-                          className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-700"
+                          className="flex w-full flex-col items-center justify-center rounded-lg border border-gray-200 bg-white px-4 py-5 text-center transition hover:border-emerald-300 hover:bg-emerald-50/50"
                         >
-                          <Upload size={13} /> Change Image
+                          <span className="flex h-10 w-10 items-center justify-center rounded-full bg-emerald-50 text-emerald-600">
+                            <Upload size={18} />
+                          </span>
+                          <span className="mt-2 text-sm font-semibold text-gray-700">
+                            Upload featured image (optional)
+                          </span>
+                          <span className="mt-1 text-xs text-gray-400">
+                            {BLOG_FEATURED_IMAGE.label} · max 1 MB — skip if not needed
+                          </span>
                         </button>
-                        <button
-                          type="button"
-                          onClick={clearFeaturedImage}
-                          className="inline-flex items-center gap-1.5 rounded-lg border border-red-100 bg-red-50 px-3 py-1.5 text-xs font-semibold text-red-600 hover:bg-red-100"
-                        >
-                          <X size={13} /> Remove
-                        </button>
-                      </div>
-                    </div>
-                  ) : (
-                    <button
-                      type="button"
-                      onClick={() => imageInputRef.current?.click()}
-                      className="flex w-full flex-col items-center justify-center rounded-lg border border-gray-200 bg-white px-4 py-5 text-center transition hover:border-emerald-300 hover:bg-emerald-50/50"
-                    >
-                      <span className="flex h-10 w-10 items-center justify-center rounded-full bg-emerald-50 text-emerald-600">
-                        <Upload size={18} />
-                      </span>
-                      <span className="mt-2 text-sm font-semibold text-gray-700">
-                        Upload featured image (optional)
-                      </span>
-                      <span className="mt-1 text-xs text-gray-400">
-                        {BLOG_FEATURED_IMAGE.label} · max 1 MB — skip if not needed
-                      </span>
-                    </button>
-                  )}
+                      )}
 
-                  {(featuredImageError || fieldErrors.featuredImage) && (
-                    <p className="text-xs font-medium text-red-500">
-                      {featuredImageError || fieldErrors.featuredImage}
-                    </p>
-                  )}
-                </div>
-              </Field>
-              <Field label="Image Alt Text" error={fieldErrors.imageAlt}>
-                <input
-                  value={form.imageAlt}
-                  onChange={(e) => set("imageAlt", e.target.value)}
-                  placeholder="Describe the image"
-                  className={fieldInputCls(fieldErrors.imageAlt)}
-                />
-              </Field>
-              <Field label="Main Content (optional)" error={fieldErrors.content}>
-                <textarea
-                  rows={3}
-                  value={form.content}
-                  onChange={(e) => set("content", e.target.value)}
-                  placeholder="Main blog content (optional)..."
-                  className={fieldInputCls(fieldErrors.content)}
-                />
-              </Field>
+                      {(featuredImageError || fieldErrors.featuredImage) && (
+                        <p className="text-xs font-medium text-red-500">
+                          {featuredImageError || fieldErrors.featuredImage}
+                        </p>
+                      )}
+                    </div>
+                  </Field>
+                  <Field label="Image Alt Text" error={fieldErrors.imageAlt}>
+                    <input
+                      value={form.imageAlt}
+                      onChange={(e) => set("imageAlt", e.target.value)}
+                      placeholder="Describe the image"
+                      className={fieldInputCls(fieldErrors.imageAlt)}
+                    />
+                  </Field>
+                  <Field label="Main Content (optional)" error={fieldErrors.content}>
+                    <textarea
+                      rows={3}
+                      value={form.content}
+                      onChange={(e) => set("content", e.target.value)}
+                      placeholder="Main blog content (optional)..."
+                      className={fieldInputCls(fieldErrors.content)}
+                    />
+                  </Field>
+                </>
+              )}
               <div className="rounded-xl border border-gray-100 bg-gray-50/80 p-3 space-y-3">
                 <div className="flex flex-wrap items-center gap-2">
                   <p className="text-xs font-semibold uppercase tracking-wider text-gray-500">
@@ -645,7 +664,7 @@ const BlogFormModal = ({
                     label="Featured"
                     description={
                       isFeatured
-                        ? "Highlighted in featured blogs"
+                        ? `Highlighted in featured ${entryName}s`
                         : "Not marked as featured"
                     }
                     checked={isFeatured}
@@ -657,236 +676,240 @@ const BlogFormModal = ({
             </div>
           </Section>
 
-          {/* Article Sections */}
-          <CollapsibleSection
-            title={`Article Sections (${form.articleSections.length})`}
-            open={expandedSections.sections}
-            onToggle={() => toggle("sections")}
-          >
-            {form.articleSections.map((sec, idx) => (
-              <div
-                key={idx}
-                className="border border-gray-100 rounded-xl p-3 space-y-2 bg-gray-50/50"
+          {!isVideo && (
+            <>
+              {/* Article Sections */}
+              <CollapsibleSection
+                title={`Article Sections (${form.articleSections.length})`}
+                open={expandedSections.sections}
+                onToggle={() => toggle("sections")}
               >
-                <div className="flex items-center justify-between">
-                  <span className="text-xs font-medium text-gray-500">
-                    Section {idx + 1}
-                  </span>
-                  {form.articleSections.length > 1 && (
-                    <button
-                      type="button"
-                      onClick={() =>
-                        set(
-                          "articleSections",
-                          form.articleSections.filter((_, i) => i !== idx),
-                        )
+                {form.articleSections.map((sec, idx) => (
+                  <div
+                    key={idx}
+                    className="border border-gray-100 rounded-xl p-3 space-y-2 bg-gray-50/50"
+                  >
+                    <div className="flex items-center justify-between">
+                      <span className="text-xs font-medium text-gray-500">
+                        Section {idx + 1}
+                      </span>
+                      {form.articleSections.length > 1 && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            set(
+                              "articleSections",
+                              form.articleSections.filter((_, i) => i !== idx),
+                            )
+                          }
+                          className="text-red-400 hover:text-red-600"
+                        >
+                          <Trash2 size={13} />
+                        </button>
+                      )}
+                    </div>
+                    <input
+                      value={sec.heading}
+                      onChange={(e) =>
+                        updateSection(idx, "heading", e.target.value)
                       }
-                      className="text-red-400 hover:text-red-600"
-                    >
-                      <Trash2 size={13} />
-                    </button>
-                  )}
-                </div>
-                <input
-                  value={sec.heading}
-                  onChange={(e) =>
-                    updateSection(idx, "heading", e.target.value)
+                      placeholder="Section Heading"
+                      className={inputCls}
+                    />
+                    <TiptapEditor
+                      value={sec.content}
+                      onChange={(html) => updateSection(idx, "content", html)}
+                      placeholder="Write this section content..."
+                      imageHint={BLOG_CONTENT_IMAGE.hint}
+                      maxImageBytes={BLOG_CONTENT_IMAGE.maxBytes}
+                      uploadImage={uploadEditorImage}
+                    />
+                  </div>
+                ))}
+                <button
+                  type="button"
+                  onClick={() =>
+                    set("articleSections", [
+                      ...form.articleSections,
+                      { ...EMPTY_SECTION },
+                    ])
                   }
-                  placeholder="Section Heading"
-                  className={inputCls}
-                />
-                <TiptapEditor
-                  value={sec.content}
-                  onChange={(html) => updateSection(idx, "content", html)}
-                  placeholder="Write this section content..."
-                  imageHint={BLOG_CONTENT_IMAGE.hint}
-                  maxImageBytes={BLOG_CONTENT_IMAGE.maxBytes}
-                  uploadImage={uploadEditorImage}
-                />
-              </div>
-            ))}
-            <button
-              type="button"
-              onClick={() =>
-                set("articleSections", [
-                  ...form.articleSections,
-                  { ...EMPTY_SECTION },
-                ])
-              }
-              className="flex items-center gap-1.5 text-xs font-medium text-emerald-600 hover:text-emerald-700 mt-1"
-            >
-              <Plus size={13} /> Add Section
-            </button>
-          </CollapsibleSection>
+                  className="flex items-center gap-1.5 text-xs font-medium text-emerald-600 hover:text-emerald-700 mt-1"
+                >
+                  <Plus size={13} /> Add Section
+                </button>
+              </CollapsibleSection>
 
-          {/* FAQs */}
-          <CollapsibleSection
-            title={`FAQs (${form.faqs.length})`}
-            open={expandedSections.faqs}
-            onToggle={() => toggle("faqs")}
-          >
-            {form.faqs.map((faq, idx) => (
-              <div
-                key={idx}
-                className="border border-gray-100 rounded-xl p-3 space-y-2 bg-gray-50/50"
+              {/* FAQs */}
+              <CollapsibleSection
+                title={`FAQs (${form.faqs.length})`}
+                open={expandedSections.faqs}
+                onToggle={() => toggle("faqs")}
               >
-                <div className="flex items-center justify-between">
-                  <span className="text-xs font-medium text-gray-500">
-                    FAQ {idx + 1}
-                  </span>
-                  {form.faqs.length > 1 && (
-                    <button
-                      type="button"
-                      onClick={() =>
-                        set(
-                          "faqs",
-                          form.faqs.filter((_, i) => i !== idx),
-                        )
-                      }
-                      className="text-red-400 hover:text-red-600"
-                    >
-                      <Trash2 size={13} />
-                    </button>
-                  )}
-                </div>
-                <input
-                  value={faq.question}
-                  onChange={(e) => updateFaq(idx, "question", e.target.value)}
-                  placeholder="Question"
-                  className={inputCls}
-                />
-                <TiptapEditor
-                  value={faq.answer}
-                  onChange={(html) => updateFaq(idx, "answer", html)}
-                  placeholder="Write this FAQ answer..."
-                  imageHint={BLOG_CONTENT_IMAGE.hint}
-                  maxImageBytes={BLOG_CONTENT_IMAGE.maxBytes}
-                  uploadImage={uploadEditorImage}
-                />
-              </div>
-            ))}
-            <button
-              type="button"
-              onClick={() => set("faqs", [...form.faqs, { ...EMPTY_FAQ }])}
-              className="flex items-center gap-1.5 text-xs font-medium text-emerald-600 hover:text-emerald-700 mt-1"
-            >
-              <Plus size={13} /> Add FAQ
-            </button>
-          </CollapsibleSection>
+                {form.faqs.map((faq, idx) => (
+                  <div
+                    key={idx}
+                    className="border border-gray-100 rounded-xl p-3 space-y-2 bg-gray-50/50"
+                  >
+                    <div className="flex items-center justify-between">
+                      <span className="text-xs font-medium text-gray-500">
+                        FAQ {idx + 1}
+                      </span>
+                      {form.faqs.length > 1 && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            set(
+                              "faqs",
+                              form.faqs.filter((_, i) => i !== idx),
+                            )
+                          }
+                          className="text-red-400 hover:text-red-600"
+                        >
+                          <Trash2 size={13} />
+                        </button>
+                      )}
+                    </div>
+                    <input
+                      value={faq.question}
+                      onChange={(e) => updateFaq(idx, "question", e.target.value)}
+                      placeholder="Question"
+                      className={inputCls}
+                    />
+                    <TiptapEditor
+                      value={faq.answer}
+                      onChange={(html) => updateFaq(idx, "answer", html)}
+                      placeholder="Write this FAQ answer..."
+                      imageHint={BLOG_CONTENT_IMAGE.hint}
+                      maxImageBytes={BLOG_CONTENT_IMAGE.maxBytes}
+                      uploadImage={uploadEditorImage}
+                    />
+                  </div>
+                ))}
+                <button
+                  type="button"
+                  onClick={() => set("faqs", [...form.faqs, { ...EMPTY_FAQ }])}
+                  className="flex items-center gap-1.5 text-xs font-medium text-emerald-600 hover:text-emerald-700 mt-1"
+                >
+                  <Plus size={13} /> Add FAQ
+                </button>
+              </CollapsibleSection>
 
-          {/* Author */}
-          <CollapsibleSection
-            title="Author Details"
-            open={expandedSections.author}
-            onToggle={() => toggle("author")}
-          >
-            <div className="grid grid-cols-2 gap-3">
-              <Field label="Author Name (optional)" error={authorError}>
-                <input
-                  value={form.author.name}
-                  onChange={(e) =>
-                    setForm((p) => ({
-                      ...p,
-                      author: { ...p.author, name: e.target.value },
-                    }))
-                  }
-                  placeholder="Full name"
-                  className={fieldInputCls(authorError)}
-                />
-              </Field>
-              <Field label="Designation">
-                <input
-                  value={form.author.designation}
-                  onChange={(e) =>
-                    setForm((p) => ({
-                      ...p,
-                      author: { ...p.author, designation: e.target.value },
-                    }))
-                  }
-                  placeholder="e.g. Editor"
-                  className={inputCls}
-                />
-              </Field>
-            </div>
-            <Field label="Author Bio">
-              <textarea
-                rows={2}
-                value={form.author.description}
-                onChange={(e) =>
-                  setForm((p) => ({
-                    ...p,
-                    author: { ...p.author, description: e.target.value },
-                  }))
-                }
-                placeholder="Short bio..."
-                className={inputCls}
-              />
-            </Field>
-            <div className="grid grid-cols-3 gap-3">
-              {["linkedin", "twitter", "website"].map((s) => (
-                <Field key={s} label={s.charAt(0).toUpperCase() + s.slice(1)}>
-                  <input
-                    value={form.author.socialLinks[s]}
+              {/* Author */}
+              <CollapsibleSection
+                title="Author Details"
+                open={expandedSections.author}
+                onToggle={() => toggle("author")}
+              >
+                <div className="grid grid-cols-2 gap-3">
+                  <Field label="Author Name (optional)" error={authorError}>
+                    <input
+                      value={form.author.name}
+                      onChange={(e) =>
+                        setForm((p) => ({
+                          ...p,
+                          author: { ...p.author, name: e.target.value },
+                        }))
+                      }
+                      placeholder="Full name"
+                      className={fieldInputCls(authorError)}
+                    />
+                  </Field>
+                  <Field label="Designation">
+                    <input
+                      value={form.author.designation}
+                      onChange={(e) =>
+                        setForm((p) => ({
+                          ...p,
+                          author: { ...p.author, designation: e.target.value },
+                        }))
+                      }
+                      placeholder="e.g. Editor"
+                      className={inputCls}
+                    />
+                  </Field>
+                </div>
+                <Field label="Author Bio">
+                  <textarea
+                    rows={2}
+                    value={form.author.description}
                     onChange={(e) =>
                       setForm((p) => ({
                         ...p,
-                        author: {
-                          ...p.author,
-                          socialLinks: {
-                            ...p.author.socialLinks,
-                            [s]: e.target.value,
-                          },
-                        },
+                        author: { ...p.author, description: e.target.value },
                       }))
                     }
-                    placeholder={`https://...`}
+                    placeholder="Short bio..."
                     className={inputCls}
                   />
                 </Field>
-              ))}
-            </div>
-          </CollapsibleSection>
+                <div className="grid grid-cols-3 gap-3">
+                  {["linkedin", "twitter", "website"].map((s) => (
+                    <Field key={s} label={s.charAt(0).toUpperCase() + s.slice(1)}>
+                      <input
+                        value={form.author.socialLinks[s]}
+                        onChange={(e) =>
+                          setForm((p) => ({
+                            ...p,
+                            author: {
+                              ...p.author,
+                              socialLinks: {
+                                ...p.author.socialLinks,
+                                [s]: e.target.value,
+                              },
+                            },
+                          }))
+                        }
+                        placeholder={`https://...`}
+                        className={inputCls}
+                      />
+                    </Field>
+                  ))}
+                </div>
+              </CollapsibleSection>
 
-          {/* SEO */}
-          <CollapsibleSection
-            title="SEO & Meta"
-            open={expandedSections.meta}
-            onToggle={() => toggle("meta")}
-          >
-            <Field label="Meta Title (optional)" error={metaTitleError}>
-              <input
-                value={form.metaTitle}
-                onChange={(e) => set("metaTitle", e.target.value)}
-                placeholder="SEO title"
-                className={fieldInputCls(metaTitleError)}
-              />
-            </Field>
-            <Field label="Meta Description (optional)" error={metaDescError}>
-              <textarea
-                rows={2}
-                value={form.metaDescription}
-                onChange={(e) => set("metaDescription", e.target.value)}
-                placeholder="SEO description"
-                className={fieldInputCls(metaDescError)}
-              />
-            </Field>
-            <Field label="Meta Keywords (comma-separated)">
-              <input
-                value={form.metaKeywords}
-                onChange={(e) => set("metaKeywords", e.target.value)}
-                placeholder="keyword1, keyword2"
-                className={inputCls}
-              />
-            </Field>
-            <Field label="Canonical URL">
-              <input
-                value={form.canonicalUrl}
-                onChange={(e) => set("canonicalUrl", e.target.value)}
-                placeholder="https://propenu.com/blogs/..."
-                className={inputCls}
-              />
-            </Field>
-          </CollapsibleSection>
+              {/* SEO */}
+              <CollapsibleSection
+                title="SEO & Meta"
+                open={expandedSections.meta}
+                onToggle={() => toggle("meta")}
+              >
+                <Field label="Meta Title (optional)" error={metaTitleError}>
+                  <input
+                    value={form.metaTitle}
+                    onChange={(e) => set("metaTitle", e.target.value)}
+                    placeholder="SEO title"
+                    className={fieldInputCls(metaTitleError)}
+                  />
+                </Field>
+                <Field label="Meta Description (optional)" error={metaDescError}>
+                  <textarea
+                    rows={2}
+                    value={form.metaDescription}
+                    onChange={(e) => set("metaDescription", e.target.value)}
+                    placeholder="SEO description"
+                    className={fieldInputCls(metaDescError)}
+                  />
+                </Field>
+                <Field label="Meta Keywords (comma-separated)">
+                  <input
+                    value={form.metaKeywords}
+                    onChange={(e) => set("metaKeywords", e.target.value)}
+                    placeholder="keyword1, keyword2"
+                    className={inputCls}
+                  />
+                </Field>
+                <Field label="Canonical URL">
+                  <input
+                    value={form.canonicalUrl}
+                    onChange={(e) => set("canonicalUrl", e.target.value)}
+                    placeholder="https://propenu.com/blogs/..."
+                    className={inputCls}
+                  />
+                </Field>
+              </CollapsibleSection>
+            </>
+          )}
         </form>
 
         {/* Footer */}

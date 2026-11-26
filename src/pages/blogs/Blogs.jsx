@@ -28,20 +28,28 @@ const STATUS_OPTIONS = [
   { label: "Featured", value: "featured" },
 ];
 
+const CONTENT_VIEWS = [
+  { value: "article", label: "Blog Articles" },
+  { value: "youtube_video", label: "YouTube Videos" },
+];
+
 const Blogs = () => {
   // ─── UI State ───────────────────────────────────────────────────────────────
   const [search, setSearch] = useState("");
+  const [contentType, setContentType] = useState("article");
   const [statusFilter, setStatusFilter] = useState("all");
   const [viewMode, setViewMode] = useState("grid"); // grid | list
 
-  const [createOpen, setCreateOpen] = useState(false);
+  const [createContentType, setCreateContentType] = useState(null);
   const [editData, setEditData] = useState(null);
   const [viewBlog, setViewBlog] = useState(null);
   const [deleteBlog, setDeleteBlog] = useState(null);
   const [shareBlogData, setShareBlogData] = useState(null);
 
   // ─── Queries & Mutations ────────────────────────────────────────────────────
-  const { data: blogsData, isLoading, isError, refetch, isFetching } = useGetBlogs();
+  const { data: blogsData, isLoading, isError, refetch, isFetching } = useGetBlogs({ contentType });
+  const isVideoView = contentType === "youtube_video";
+  const entryName = isVideoView ? "video" : "blog";
 
   const blogs = useMemo(() => {
     const fromItems = Array.isArray(blogsData?.items)
@@ -88,6 +96,8 @@ const Blogs = () => {
       result = result.filter(
         (b) =>
           b?.title?.toLowerCase().includes(q) ||
+          b?.videoTitle?.toLowerCase().includes(q) ||
+          b?.videoDescription?.toLowerCase().includes(q) ||
           b?.excerpt?.toLowerCase().includes(q) ||
           b?.category?.toLowerCase().includes(q) ||
           b?.tags?.some((t) => t.toLowerCase().includes(q))
@@ -103,11 +113,18 @@ const Blogs = () => {
 
   // ─── Handlers ───────────────────────────────────────────────────────────────
   const handleCreate = (payload) => {
-    createMutation.mutate(payload, { onSuccess: () => setCreateOpen(false) });
+    createMutation.mutate(payload, {
+      onSuccess: () => {
+        setCreateContentType(null);
+        setContentType(createContentType);
+        setSearch("");
+        setStatusFilter("all");
+      },
+    });
   };
 
   const handleUpdate = (payload) => {
-    const id = editData?._id || editData?.id;
+    const id = editData?.entry?._id || editData?.entry?.id;
     updateMutation.mutate({ id, payload }, { onSuccess: () => setEditData(null) });
   };
 
@@ -143,7 +160,7 @@ const handleLike = (id) => {
             Manage all blog posts — create, edit, publish, and share.
           </p>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <button
             onClick={() => refetch()}
             disabled={isFetching}
@@ -153,17 +170,43 @@ const handleLike = (id) => {
             <RefreshCw size={15} className={isFetching ? "animate-spin" : ""} />
           </button>
           <button
-            onClick={() => setCreateOpen(true)}
+            onClick={() => setCreateContentType("article")}
             className="flex items-center gap-2 px-4 py-2 text-sm font-semibold text-white rounded-xl shadow-sm hover:brightness-95 transition-all"
             style={{ background: "#27AE60" }}
           >
             <Plus size={15} /> New Blog
           </button>
+          <button
+            onClick={() => setCreateContentType("youtube_video")}
+            className="flex items-center gap-2 rounded-xl border border-emerald-600 px-4 py-2 text-sm font-semibold text-emerald-700 transition-colors hover:bg-emerald-50"
+          >
+            <Plus size={15} /> New YouTube Video
+          </button>
         </div>
       </div>
 
       {/* Stats — always derived from the same list rendered below */}
-      <BlogStatsBar blogs={blogs} />
+      <div role="group" aria-label="Content type" className="mb-5 flex flex-wrap gap-2">
+        {CONTENT_VIEWS.map(({ value, label }) => (
+          <button
+            key={value}
+            type="button"
+            aria-pressed={contentType === value}
+            onClick={() => {
+              setContentType(value);
+              setSearch("");
+            }}
+            className={`rounded-xl border px-4 py-2 text-sm font-semibold transition-colors ${
+              contentType === value
+                ? "border-emerald-500 bg-emerald-50 text-emerald-800"
+                : "border-gray-200 bg-white text-gray-600 hover:border-emerald-300"
+            }`}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+      <BlogStatsBar blogs={blogs} totalLabel={isVideoView ? "Total Videos" : "Total Blogs"} />
 
       {/* Filters Row */}
       <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 mb-5">
@@ -176,7 +219,7 @@ const handleLike = (id) => {
           <input
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            placeholder="Search blogs..."
+            placeholder={`Search ${entryName}s...`}
             className="w-full pl-8 pr-8 py-2 text-sm border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-300 focus:border-emerald-400 bg-white"
           />
           {search && (
@@ -228,9 +271,10 @@ const handleLike = (id) => {
       {isLoading ? (
         <LoadingSkeleton />
       ) : isError ? (
-        <ErrorState onRetry={refetch} />
+        <ErrorState onRetry={refetch} entryName={entryName} />
       ) : filtered.length === 0 ? (
         <EmptyState
+          entryName={entryName}
           onClear={() => {
             setSearch("");
             setStatusFilter("all");
@@ -249,8 +293,9 @@ const handleLike = (id) => {
             <BlogCard
               key={String(blog?._id || blog?.id || blog?.slug || `blog-${index}`)}
               blog={blog}
+              isVideo={isVideoView}
               onView={setViewBlog}
-              onEdit={setEditData}
+              onEdit={(entry) => setEditData({ entry, contentType })}
               onDelete={setDeleteBlog}
               onLike={handleLike}
               onShare={setShareBlogData}
@@ -263,15 +308,16 @@ const handleLike = (id) => {
       {/* Result count */}
       {!isLoading && !isError && filtered.length > 0 && (
         <p className="text-xs text-gray-400 text-center mt-6">
-          Showing {filtered.length} of {blogs.length} blog
+          Showing {filtered.length} of {blogs.length} {entryName}
           {blogs.length !== 1 ? "s" : ""}
         </p>
       )}
 
       {/* ─── Modals & Drawers ───────────────────────────────────────────────── */}
       <BlogFormModal
-        isOpen={createOpen}
-        onClose={() => setCreateOpen(false)}
+        isOpen={Boolean(createContentType)}
+        entryContentType={createContentType}
+        onClose={() => setCreateContentType(null)}
         onSubmit={handleCreate}
         loading={createMutation.isPending}
         error={createMutation.error}
@@ -281,7 +327,8 @@ const handleLike = (id) => {
         isOpen={!!editData}
         onClose={() => setEditData(null)}
         onSubmit={handleUpdate}
-        initialData={editData}
+        initialData={editData?.entry}
+        entryContentType={editData?.contentType}
         loading={updateMutation.isPending}
         error={updateMutation.error}
       />
@@ -341,25 +388,25 @@ const LoadingSkeleton = () => (
   </div>
 );
 
-const ErrorState = ({ onRetry }) => (
+const ErrorState = ({ onRetry, entryName }) => (
   <div className="flex flex-col items-center justify-center py-20 text-center gap-3">
     <div className="w-12 h-12 rounded-full bg-red-50 flex items-center justify-center">
       <X size={20} className="text-red-400" />
     </div>
-    <p className="text-sm text-gray-500">Failed to load blogs. Please try again.</p>
+    <p className="text-sm text-gray-500">Failed to load {entryName}s. Please try again.</p>
     <button onClick={onRetry} className="text-xs font-medium text-emerald-600 hover:underline">
       Retry
     </button>
   </div>
 );
 
-const EmptyState = ({ onClear, hasFilters }) => (
+const EmptyState = ({ onClear, hasFilters, entryName }) => (
   <div className="flex flex-col items-center justify-center py-20 text-center gap-3">
     <div className="w-12 h-12 rounded-full bg-emerald-50 flex items-center justify-center">
       <Search size={20} className="text-emerald-400" />
     </div>
     <p className="text-sm text-gray-500">
-      {hasFilters ? "No blogs match your filters." : "No blogs yet. Create your first blog!"}
+      {hasFilters ? `No ${entryName}s match your filters.` : `No ${entryName}s yet.`}
     </p>
     {hasFilters && (
       <button onClick={onClear} className="text-xs font-medium text-emerald-600 hover:underline">
